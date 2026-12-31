@@ -1,0 +1,7 @@
+# never commit personal data
+unlocker_state.json
+unlocker_state.json.tmp
+keychain_fragments.txt
+*.csv
+__pycache__/
+*.pyc

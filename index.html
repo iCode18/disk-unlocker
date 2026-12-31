@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Password Unlocker</title>
+<style>
+ :root{--bg:#0f1420;--card:#1a2232;--line:#2b3850;--ink:#e8eef7;--mut:#8aa0bd;--acc:#4da3ff;--ok:#30c98b;--warn:#ffb020;--danger:#ff6b81}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+ .wrap{max-width:900px;margin:0 auto;padding:22px}
+ h1{font-size:22px;margin:0 0 4px}
+ .sub{color:var(--mut);margin:0 0 6px;font-size:13px}
+ .own{display:inline-block;background:rgba(77,163,255,.12);color:var(--acc);border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:12px;margin:6px 0 14px}
+ .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+ .card h2{font-size:15px;margin:0 0 12px;color:var(--acc)}
+ label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+ input[type=text],textarea{width:100%;background:#0c111b;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace}
+ textarea{resize:vertical;min-height:52px}
+ button{background:var(--acc);color:#04101f;border:0;border-radius:8px;padding:9px 15px;font-weight:600;cursor:pointer;font-size:13px}
+ button.g{background:#26324a;color:var(--ink)} button.r{background:#3a2330;color:#ff9db0}
+ button:disabled{opacity:.5;cursor:default}
+ .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+ .rule{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;background:#121a28}
+ .seg{margin:6px 0} .seg small{color:var(--mut)}
+ .big{font-size:18px;font-weight:700;color:var(--acc)}
+ .bar{height:9px;background:#0c111b;border-radius:5px;overflow:hidden;margin:10px 0}
+ .bar>i{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
+ .found{background:rgba(48,201,139,.12);border:1px solid var(--ok);border-radius:8px;padding:12px;margin-top:10px;font:15px ui-monospace,Menlo,monospace;color:var(--ok);word-break:break-all}
+ .fail{color:var(--warn)}
+ .note{font-size:12px;color:var(--mut)} code{background:#0c111b;padding:1px 5px;border-radius:4px}
+ .file{border:1px dashed var(--line);border-radius:8px;padding:14px;text-align:center;color:var(--mut)}
+ .file b{color:var(--ink)}
+ .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#26324a;color:var(--mut)}
+ .tag.pdf{background:rgba(255,107,129,.15);color:#ff9db0}.tag.zip{background:rgba(255,176,32,.15);color:var(--warn)}
+ footer{color:var(--mut);font-size:12px;margin:24px 0;border-top:1px solid var(--line);padding-top:14px}
+</style></head>
+<body><div class="wrap">
+<h1>Password Unlocker</h1>
+<p class="sub">Recover a forgotten password for an encrypted <b>PDF</b> or <b>ZIP</b> you own. It builds candidates from the pieces you remember and tests them <b>entirely in your browser</b> &mdash; the file is never uploaded.</p>
+<span class="own">For files you own. Everything runs locally; nothing leaves your device.</span>
+
+<div class="card">
+ <h2>1 &middot; Your locked file</h2>
+ <div class="file" id="drop">
+  <input type="file" id="file" accept=".pdf,.zip" style="display:none">
+  <p><button class="g" onclick="document.getElementById('file').click()">Choose a .pdf or .zip</button></p>
+  <p id="fileinfo" class="note">No file chosen.</p>
+ </div>
+</div>
+
+<div class="card">
+ <h2>2 &middot; Password pieces <span class="note">(candidates: <span id="count" class="big" style="font-size:16px">0</span>)</span></h2>
+ <p class="note">Each rule is a set of slots. A candidate = one line from each slot, joined. An empty line lets a slot be skipped.</p>
+ <div id="rules"></div>
+ <div class="row" style="margin-top:10px"><button class="g" onclick="addRule()">+ add rule</button><button class="r" onclick="clearRules()">Clear</button></div>
+</div>
+
+<div class="card">
+ <h2>3 &middot; Extra passwords <span class="note">(optional)</span></h2>
+ <p class="note">Paste known passwords to also try (one per line), or load a .txt / .csv file. Duplicates are removed.</p>
+ <textarea id="extra" placeholder="one password per line" oninput="recount()"></textarea>
+ <div class="row" style="margin-top:8px"><input type="file" id="wordfile" accept=".txt,.csv" style="display:none"><button class="g" onclick="document.getElementById('wordfile').click()">Load .txt / .csv</button><span id="wordinfo" class="note"></span></div>
+</div>
+
+<div class="card">
+ <h2>4 &middot; Run</h2>
+ <div class="row"><button id="startbtn" onclick="start()">Start</button><button id="stopbtn" class="r" onclick="stopIt()" disabled>Stop</button>
+  <span class="tag" id="type">no file</span></div>
+ <div class="bar"><i id="bar"></i></div>
+ <div class="note" id="status">Choose a file and press Start.</div>
+ <div id="result"></div>
+</div>
+
+<footer>
+ <b>Mac disk images (.dmg / .sparseimage)?</b> Those can't run in a browser &mdash; use the companion macOS tool (run <code>python3 disk_unlocker.py</code>) for those.<br><br>
+ Tips: more pieces = more combinations but slower. If the password was long and truly random, no tool can recover it. PDF and ZIP use strong encryption, so there is no shortcut &mdash; this only tries the candidates you provide.
+</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zip.js/zip.js@2.7.45/dist/zip.min.js"></script>
+<script>
+if(window.pdfjsLib){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js';}
+if(window.zip){zip.configure({useWebWorkers:false});}
+
+let rules=[{name:'rule 1',segments:[['']]}];
+let theFile=null, theType=null, fileBytes=null, stopFlag=false, running=false;
+
+function esc(x){return (x+'').replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));}
+
+// ---- candidate building ----
+function comboOfRule(rule){
+ const segs=rule.segments.map(s=>s.length?s:['']);
+ let out=[''];
+ for(const slot of segs){const nx=[];for(const a of out)for(const b of slot)nx.push(a+b);out=nx;}
+ return out;
+}
+function buildCandidates(){
+ const seen=new Set(), list=[];
+ for(const rule of rules) for(const pw of comboOfRule(rule)){ if(pw&&!seen.has(pw)){seen.add(pw);list.push(pw);} }
+ const extra=document.getElementById('extra').value.split('\n').map(x=>x.replace(/\r/,''));
+ for(const pw of extra){ if(pw&&!seen.has(pw)){seen.add(pw);list.push(pw);} }
+ return list;
+}
+function recount(){document.getElementById('count').textContent=buildCandidates().length;}
+
+// ---- rules editor ----
+function drawRules(){
+ let r='';
+ rules.forEach((rule,ri)=>{
+  r+='<div class="rule"><div class="row" style="justify-content:space-between"><input type="text" value="'+esc(rule.name||'')+'" oninput="rules['+ri+'].name=this.value" style="width:150px"><button class="r" onclick="delRule('+ri+')">remove</button></div>';
+  rule.segments.forEach((seg,si)=>{
+   r+='<div class="seg"><small>slot '+(si+1)+'</small><textarea oninput="setSeg('+ri+','+si+',this.value)">'+esc(seg.join('\n'))+'</textarea></div>';
+  });
+  r+='<button class="g" onclick="addSlot('+ri+')">+ add slot</button></div>';
+ });
+ document.getElementById('rules').innerHTML=r; recount();
+}
+function setSeg(ri,si,v){rules[ri].segments[si]=v.split('\n').map(x=>x.replace(/\r/,''));recount();}
+function addSlot(ri){rules[ri].segments.push(['']);drawRules();}
+function addRule(){rules.push({name:'rule '+(rules.length+1),segments:[['']]});drawRules();}
+function delRule(ri){rules.splice(ri,1);if(!rules.length)rules=[{name:'rule 1',segments:[['']]}];drawRules();}
+function clearRules(){rules=[{name:'rule 1',segments:[['']]}];document.getElementById('extra').value='';drawRules();}
+
+// ---- file handling ----
+document.getElementById('file').addEventListener('change',e=>{
+ const f=e.target.files[0]; if(!f)return;
+ theFile=f;
+ theType=/\.pdf$/i.test(f.name)?'pdf':(/\.zip$/i.test(f.name)?'zip':null);
+ document.getElementById('fileinfo').innerHTML='<b>'+esc(f.name)+'</b> ('+Math.round(f.size/1024)+' KB)';
+ const t=document.getElementById('type');
+ t.className='tag '+(theType||''); t.textContent=theType?theType.toUpperCase():'unknown type';
+ if(theType==='pdf'){ f.arrayBuffer().then(b=>{fileBytes=new Uint8Array(b);}); }
+ else fileBytes=null;
+});
+document.getElementById('wordfile').addEventListener('change',e=>{
+ const f=e.target.files[0]; if(!f)return;
+ f.text().then(txt=>{
+  let pwds=[];
+  if(/\.csv$/i.test(f.name)){
+   const rows=txt.split('\n').map(r=>r.split(','));
+   const hdr=rows[0].map(h=>h.trim().toLowerCase()); const ci=hdr.indexOf('password');
+   if(ci>=0) pwds=rows.slice(1).map(r=>(r[ci]||'').trim()).filter(Boolean);
+   else pwds=txt.split('\n').map(x=>x.trim()).filter(Boolean);
+  } else pwds=txt.split('\n').map(x=>x.replace(/\r/,'')).filter(Boolean);
+  const cur=document.getElementById('extra').value;
+  document.getElementById('extra').value=(cur?cur+'\n':'')+pwds.join('\n');
+  document.getElementById('wordinfo').textContent=pwds.length+' passwords loaded';
+  recount();
+ });
+});
+
+// ---- testers ----
+async function testPdf(pw){
+ const task=pdfjsLib.getDocument({data:fileBytes.slice(0),password:pw});
+ try{ const doc=await task.promise; try{doc.destroy();}catch(e){} return true; }
+ catch(e){ if(e&&e.name==='PasswordException') return false; if(e&&/password/i.test(e.message||'')) return false; return false; }
+}
+async function testZip(pw){
+ const reader=new zip.ZipReader(new zip.BlobReader(theFile),{password:pw});
+ try{
+  const entries=await reader.getEntries();
+  const ent=entries.find(e=>!e.directory&&e.encrypted)||entries.find(e=>!e.directory);
+  if(!ent){ await reader.close(); return false; }
+  await ent.getData(new zip.Uint8ArrayWriter(),{password:pw,checkSignature:true});
+  await reader.close(); return true;
+ }catch(e){ try{await reader.close();}catch(_){} return false; }
+}
+
+// ---- run loop ----
+function stopIt(){stopFlag=true;}
+async function start(){
+ if(running)return;
+ if(!theFile||!theType){alert('Choose a .pdf or .zip file first.');return;}
+ if(theType==='pdf'&&!fileBytes){ alert('File still loading, try again in a second.'); return; }
+ if(!window.pdfjsLib&&theType==='pdf'){ alert('PDF library failed to load. Check your connection and reload.'); return; }
+ if(!window.zip&&theType==='zip'){ alert('ZIP library failed to load. Check your connection and reload.'); return; }
+ const cands=buildCandidates();
+ if(!cands.length){ alert('No candidates. Add some pieces or passwords.'); return; }
+ running=true; stopFlag=false;
+ document.getElementById('startbtn').disabled=true;
+ document.getElementById('stopbtn').disabled=false;
+ document.getElementById('result').innerHTML='';
+ const tester=theType==='pdf'?testPdf:testZip;
+ const bar=document.getElementById('bar'), status=document.getElementById('status');
+ const total=cands.length; let tried=0, found=null;
+ const t0=Date.now();
+ for(const pw of cands){
+  if(stopFlag)break;
+  let ok=false; try{ ok=await tester(pw); }catch(e){ ok=false; }
+  tried++;
+  if(ok){ found=pw; break; }
+  if(tried%5===0||tried===total){
+   bar.style.width=(tried/total*100)+'%';
+   const rate=tried/((Date.now()-t0)/1000||1);
+   status.textContent='tried '+tried+' / '+total+'  ('+rate.toFixed(1)+'/s)  now: '+pw.slice(0,40);
+   await new Promise(r=>setTimeout(r));
+  }
+ }
+ bar.style.width=(tried/total*100)+'%';
+ if(found){
+  document.getElementById('result').innerHTML='<div class="found">PASSWORD: '+esc(found)+'</div>';
+  status.textContent='Found after '+tried+' tries.';
+ } else {
+  status.innerHTML='<span class="fail">'+(stopFlag?'Stopped':'Not found')+' after '+tried+' tries. Add more pieces and try again.</span>';
+ }
+ running=false;
+ document.getElementById('startbtn').disabled=false;
+ document.getElementById('stopbtn').disabled=true;
+}
+
+drawRules();
+</script>
+</body></html>
